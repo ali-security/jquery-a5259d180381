@@ -2454,7 +2454,11 @@ var sanitizedHtmlInputs = [
 	"<noscript/><img src=url404 onerror=xss(10)>",
 
 	// Concatenated attributes
-	"<img alt=\"<x\" title=\"/>\n<img src=url404 onerror=xss(11)>\">"
+	"<img alt=\"<x\" title=\"/>\n<img src=url404 onerror=xss(11)>\">",
+
+	// <option> & <optgroup> must not be re-parsed inside a <select> wrapper
+	"<option><style></option></select><img src=url404 onerror=xss(12)></style>",
+	"<optgroup><style></optgroup></select><img src=url404 onerror=xss(13)></style>"
 ];
 
 function testSanitizedHtml( method ) {
@@ -2488,4 +2492,41 @@ asyncTest( "Sanitized HTML doesn't get unsanitized", function() {
 
 asyncTest( "Sanitized HTML doesn't get unsanitized - append()", function() {
 	testSanitizedHtml("append");
+});
+
+test( "<option> & <optgroup> HTML is parsed like other HTML, not inside a <select> wrapper", function() {
+
+	// A </select> in the input closes any <select> wrapper jQuery adds around it,
+	// so the rest of the input would be parsed in a different context than the one
+	// the HTML was sanitized in.
+	var inputs = [
+			"<option><style></option></select><b>x</b></style>",
+			"<optgroup><style></optgroup></select><b>x</b></style>",
+			"<option>a</option></select><b>b</b>",
+			"<optgroup label='g'><option>a</option></optgroup></select><b>b</b>"
+		],
+		probe = document.createElement("div");
+
+	// Support: IE<=9 only
+	// IE<=9 drops <option> outside of <select>, so jQuery still has to wrap it there.
+	probe.innerHTML = "<option></option>";
+	if ( !probe.lastChild ) {
+		expect( 1 );
+		ok( true, "<option> requires a <select> wrapper in this browser" );
+		return;
+	}
+
+	expect( inputs.length * 4 );
+
+	jQuery.each( inputs, function( i, html ) {
+		var expected = document.createElement("div");
+
+		expected.innerHTML = html;
+		expected = expected.innerHTML;
+
+		equal( jQuery("<div></div>").append( jQuery( html ) ).html(), expected, "jQuery(): " + html );
+		equal( jQuery("<div></div>").append( jQuery.parseHTML( html ) ).html(), expected, "jQuery.parseHTML(): " + html );
+		equal( jQuery("<div></div>").append( html ).html(), expected, "append(): " + html );
+		equal( jQuery("<div></div>").html( html ).html(), expected, "html(): " + html );
+	});
 });
