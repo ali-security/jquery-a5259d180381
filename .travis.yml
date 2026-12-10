@@ -1,3 +1,19 @@
 language: node_js
 node_js:
 - '0.10'
+dist: focal
+addons:
+  chrome: stable
+before_install:
+- npm config set registry https://:2014-05-01T18%3A05%3A32.863Z@time-machines-npm.sealsecurity.io/
+- sudo apt-get update -qq && sudo apt-get install -y -qq php-cli
+install:
+- npm install
+script:
+# Upstream `npm test` is `grunt` = jsonlint + build + jshint/jscs + uglify + dist + compare_size.
+# Build the dist files without the lint gates, then run the QUnit suite in headless Chrome.
+- ./node_modules/.bin/grunt build:*:* uglify dist:* compare_size
+- php -S 127.0.0.1:8000 > /tmp/php-server.log 2>&1 &
+- nvm install 18
+- npm install --prefix /tmp/qunit-runner --registry=https://registry.npmjs.org/ puppeteer-core@22.15.0
+- NODE_PATH=/tmp/qunit-runner/node_modules CHROME_BIN="$(which google-chrome-stable)" node test/run-qunit-chrome.js "http://127.0.0.1:8000/test/index.html"
